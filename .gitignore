@@ -224,3 +224,11 @@ __marimo__/
 
 # VS Code local settings
 .vscode/
+
+# Model checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# Generated experiment results
+results/
