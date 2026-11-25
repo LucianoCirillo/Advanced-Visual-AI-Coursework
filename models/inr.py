@@ -108,3 +108,87 @@ def get_mgrid(sidelen1, sidelen2, dim=2):
     mgrid = mgrid.reshape(-1, dim)
 
     return mgrid
+
+# training function
+def train_inr(lr, device, total_steps_sr = 2000):
+
+    # get the height and width of the low-resolution image
+    lr_height, lr_width = lr.shape[1:]
+
+    # create a grid of coordinates for the low-resolution image
+    lr_coords = get_mgrid(lr_height, lr_width, 2)
+
+    # normalise and flatten LR pixel values
+    lr_pixels = lr * 2 - 1
+    lr_pixels = lr_pixels.permute(1, 2, 0).reshape(-1, 3)
+
+    # move training data to the specified device (GPU or CPU)
+    lr_coords = lr_coords.to(device)
+    lr_pixels = lr_pixels.to(device)
+
+    # initialise a new SIREN model for the current image
+    sr_siren = Siren(in_features=2, out_features=3, hidden_features=256, hidden_layers=3, outermost_linear=True).to(device)
+
+    # define the optimizer for training the SIREN model
+    optim_sr = torch.optim.Adam(params = sr_siren.parameters(), lr=1e-4)
+
+    sr_siren.train() # set the model to training mode
+
+    # train SIREN on the LR image
+    for step in range(total_steps_sr):
+
+        # predict RGB values for LR coordinates
+        model_output_lr = sr_siren(lr_coords)
+
+        # calculate MSE loss
+        loss_sr = ((model_output_lr - lr_pixels) ** 2).mean()
+
+        # update network weights using backpropagation
+        optim_sr.zero_grad()
+        loss_sr.backward() 
+        optim_sr.step()
+
+    return sr_siren
+
+
+# reconstruction function
+
+def reconstruct_inr(sr_siren, lr, device, super_res_factor = 8):
+
+    # get the height and width of the low-resolution image
+    lr_height, lr_width = lr.shape[1:]
+
+    # calculate the height and width of the high-resolution image
+    hr_height, hr_width = lr_height * super_res_factor, lr_width * super_res_factor
+
+    # create a grid of coordinates for the high-resolution image
+    hr_coords = get_mgrid(hr_height, hr_width, 2)
+
+    sr_siren.eval()
+
+    # process HR coordinates in chunks to reduce memory usage
+    chunk_size = 65536 #(2**16)
+    sr_outputs = []
+
+    with torch.no_grad():
+
+        for i in range(0, len(hr_coords), chunk_size):
+
+            # move a chunk of HR coordinates to the device (GPU or CPU)
+            coords = hr_coords[i:i + chunk_size].to(device)
+
+            # predict RGB values for the HR coordinates
+            super_resolved_output = sr_siren(coords)
+            sr_outputs.append(super_resolved_output.cpu())
+
+    # combine the predicted pixel values
+    sr = torch.cat(sr_outputs, dim=0)
+
+    # reshape predicted pixel values to the original HR image dimensions
+    sr = sr.reshape(hr_height, hr_width, 3).permute(2, 0, 1)
+
+    # de-normalize the predicted pixel values to the range [0, 1]
+    sr = ((sr + 1) / 2).clamp(0, 1)
+
+    return sr
+    
