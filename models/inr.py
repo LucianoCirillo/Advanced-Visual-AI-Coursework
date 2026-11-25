@@ -11,7 +11,7 @@ class SineLayer(nn.Module):
     def __init__(self, in_features, out_features, bias=True, is_first=False, omega_0=30):
 
         super().__init__()
-        self.omega_0 = omega_0
+        self.omega_0 = omega_0 # frequency factor for sine activation function
         self.is_first = is_first
         self.in_features = in_features
         self.linear = nn.Linear(in_features, out_features, bias=bias) # initialize linear layer and weights
@@ -19,7 +19,7 @@ class SineLayer(nn.Module):
 
     def init_weights(self):
 
-        # weight initialization without gradient tracking to avoid affecting the training process
+        # initialize weights without recording operations in the computational graph 
         with torch.no_grad():
 
             if self.is_first:
@@ -81,6 +81,7 @@ class Siren(nn.Module):
 
 
 # create a grid of coordinates for the image, with values ranging from -1 to 1
+# normalized spatial coordinates while preserving the aspect ratio of the image
 def get_mgrid(sidelen1, sidelen2, dim=2):
 
     if sidelen1 >= sidelen2:
