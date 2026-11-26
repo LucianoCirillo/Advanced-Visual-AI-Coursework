@@ -229,6 +229,3 @@ __marimo__/
 *.pth
 *.pt
 *.ckpt
-
-# Generated experiment results
-results/

@@ -84,6 +84,65 @@ class DIP(nn.Module):
         # generate the RGB output image
         return self.output(x)
 
+# training
+def train_dip(lr, device, super_res_factor = 8, num_iter = 500):
+
+    # determine the target HR image dimensions
+    lr_height, lr_width = lr.shape[1:]
+    hr_height = lr_height * super_res_factor
+    hr_width = lr_width * super_res_factor
+
+    # initialise DIP network
+    net = DIP().to(device)
+
+    # generate fixed random noise as the network input
+    net_input = torch.rand(1, 3, hr_height, hr_width, device = device) * 0.1
+
+    # add a batch dimension to the LR image
+    lr = lr.unsqueeze(0).to(device)
+
+    # initialise the loss function and optimiser
+    mse = nn.MSELoss()
+    optimiser = torch.optim.Adam(net.parameters(), lr = 0.01)
+    net.train()
+
+    for i in range(num_iter):
+        optimiser.zero_grad()
+
+        # predicted HR image
+        out = net(net_input)
+
+        # downsample the predicted HR image to the LR dimensions
+        out_lr = F.interpolate(
+            out,
+            size = (lr_height, lr_width),
+            mode = "bicubic",
+            align_corners = False,
+            antialias = True                
+        )
+
+        # calculate loss 
+        total_loss = mse(out_lr, lr)
+
+        # update parameters
+        total_loss.backward()
+        optimiser.step()
+
+    return net, net_input
+
+
+
+# reconstruction
+def reconstruct_dip(net, net_input):
+
+    # generate final HR image without gradients
+    with torch.no_grad():
+        sr = net(net_input)
+
+        # remove batch dimension and move to CPU
+        sr = sr.squeeze(0).cpu()
+
+    return sr
 
 
 
