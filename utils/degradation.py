@@ -5,8 +5,6 @@ def add_noise(lr, sigma):
 
     # convert the noise standard deviation to the [0,1] pixel range
     sigma = sigma / 255.0
-
-    # generate Gaussian noise
     noise = torch.randn_like(lr) * sigma
 
     # add noise and maintain valid pixel values
@@ -16,7 +14,7 @@ def add_noise(lr, sigma):
 
 def downscale(lr, hr):
 
-    # LR dimensions divsible by 2
+    # crop odd LR dimensions to ensure exact downscaling by a factor of 2
     height, width = lr.shape[1:]
     height = height - height % 2
     width = width - width % 2

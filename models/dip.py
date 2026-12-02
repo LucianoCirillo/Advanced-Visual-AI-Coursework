@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# DIP encoder decoder architecture from LAB 2
+# DIP encoder-decoder adapted architecture adapted from the AVAI DIP Lab 2
 class DIP(nn.Module):
     def __init__(self, input_depth = 3, channels = 32, skip_channels = 4, num_scales = 5):
 
@@ -25,14 +25,14 @@ class DIP(nn.Module):
                 nn.LeakyReLU(0.2)
             ))
 
-            # skip connection and preserve spatial information
+            # skip connection preserve spatial information lost during downsampling 
             self.skips.append(nn.Sequential(
                 nn.Conv2d(in_channels, skip_channels, 1),
                 nn.BatchNorm2d(skip_channels),
                 nn.LeakyReLU(0.2)
             ))
 
-            # decoder, combining skip and deeper
+            # decoder combines skip features with deeper network features  
             self.decoders.append(nn.Sequential(
                 nn.BatchNorm2d(channels + skip_channels),
 
@@ -58,12 +58,10 @@ class DIP(nn.Module):
 
         skip_features = []
 
-        # encoder
         for encoder, skip in zip(self.encoders, self.skips):
             skip_features.append(skip(x))
             x = encoder(x)
 
-        # decoder
         for decoder, skip in zip(
             reversed(self.decoders), reversed(skip_features)         
         ):
@@ -84,7 +82,6 @@ class DIP(nn.Module):
         # generate the RGB output image
         return self.output(x)
 
-# training
 def train_dip(lr, device, super_res_factor = 8, num_iter = 500):
 
     # determine the target HR image dimensions
@@ -92,7 +89,6 @@ def train_dip(lr, device, super_res_factor = 8, num_iter = 500):
     hr_height = lr_height * super_res_factor
     hr_width = lr_width * super_res_factor
 
-    # initialise DIP network
     net = DIP().to(device)
 
     # generate fixed random noise as the network input
@@ -100,8 +96,6 @@ def train_dip(lr, device, super_res_factor = 8, num_iter = 500):
 
     # add a batch dimension to the LR image
     lr = lr.unsqueeze(0).to(device)
-
-    # initialise the loss function and optimiser
     mse = nn.MSELoss()
     optimiser = torch.optim.Adam(net.parameters(), lr = 0.01)
     net.train()
@@ -121,25 +115,19 @@ def train_dip(lr, device, super_res_factor = 8, num_iter = 500):
             antialias = True                
         )
 
-        # calculate loss 
+        # optimise against the observed LR image without using the HR image
         total_loss = mse(out_lr, lr)
-
-        # update parameters
         total_loss.backward()
         optimiser.step()
 
     return net, net_input
 
 
-
-# reconstruction
 def reconstruct_dip(net, net_input):
 
     # generate final HR image without gradients
     with torch.no_grad():
         sr = net(net_input)
-
-        # remove batch dimension and move to CPU
         sr = sr.squeeze(0).cpu()
 
     return sr
